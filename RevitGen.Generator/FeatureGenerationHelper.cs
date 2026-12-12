@@ -121,7 +121,13 @@ namespace RevitGen.Generator
                 return false;
             }
 
-            var priority = SymbolUtilities.GetNamedArgument(attribute, "Priority", 100);
+            var priority = SymbolUtilities.GetNamedArgument(attribute, "Priority", 9);
+            if (priority < 0 || priority > 16)
+            {
+                ReportConfiguration(context, symbol, $"Updater '{symbol.Name}' 的 Priority 必须在 0 到 16 之间");
+                source = string.Empty;
+                return false;
+            }
             var triggers = symbol.GetAttributes()
                 .Where(item => item.AttributeClass?.ToDisplayString() == UpdaterTriggerAttribute)
                 .ToList();
@@ -362,8 +368,8 @@ namespace RevitGen.Generator
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).AppendLine("    data.FrameworkElement = this;");
             builder.Append(indent).AppendLine("    data.InitialState = new global::Autodesk.Revit.UI.DockablePaneState();");
-            builder.Append(indent).Append("    data.InitialState.DockPosition = (global::Autodesk.Revit.UI.DockPosition)")
-                .Append(position).AppendLine(";");
+            builder.Append(indent).Append("    data.InitialState.DockPosition = ")
+                .Append(GetDockPositionExpression(position)).AppendLine(";");
             if (minWidth > 0) builder.Append(indent).Append("    data.InitialState.MinimumWidth = ").Append(minWidth).AppendLine(";");
             if (minHeight > 0) builder.Append(indent).Append("    data.InitialState.MinimumHeight = ").Append(minHeight).AppendLine(";");
             builder.Append(indent).AppendLine("}");
@@ -442,7 +448,9 @@ namespace RevitGen.Generator
                     .Append(" = existing.GetField(\"").Append(SymbolUtilities.EscapeString(fieldName)).AppendLine("\");");
                 builder.Append(indent).Append("        if (existing_").Append(property.Name)
                     .Append(" == null || existing_").Append(property.Name).Append(".ValueType != typeof(")
-                    .Append(valueTypeName).AppendLine("))");
+                    .Append(valueTypeName).Append(") || existing_").Append(property.Name)
+                    .Append(".ContainerType != global::Autodesk.Revit.DB.ExtensibleStorage.ContainerType.")
+                    .Append(property.Type is IArrayTypeSymbol ? "Array" : "Simple").AppendLine(")");
                 builder.Append(indent).Append("            throw new global::System.InvalidOperationException(\"已存在的 Schema 字段 '")
                     .Append(SymbolUtilities.EscapeString(fieldName)).AppendLine("' 与生成模型不一致。\");");
             }
@@ -774,6 +782,23 @@ namespace RevitGen.Generator
                 if (current.ToDisplayString() == baseTypeName) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// 将公共特性枚举映射为 Revit DockPosition 成员，避免依赖底层数值。
+        /// </summary>
+        private static string GetDockPositionExpression(int position)
+        {
+            switch (position)
+            {
+                case 0: return "global::Autodesk.Revit.UI.DockPosition.Left";
+                case 1: return "global::Autodesk.Revit.UI.DockPosition.Right";
+                case 2: return "global::Autodesk.Revit.UI.DockPosition.Top";
+                case 3: return "global::Autodesk.Revit.UI.DockPosition.Bottom";
+                case 4: return "global::Autodesk.Revit.UI.DockPosition.Floating";
+                case 5: return "global::Autodesk.Revit.UI.DockPosition.Tabbed";
+                default: return "global::Autodesk.Revit.UI.DockPosition.Left";
+            }
         }
 
         /// <summary>

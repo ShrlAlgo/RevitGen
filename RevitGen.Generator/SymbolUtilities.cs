@@ -43,9 +43,28 @@ namespace RevitGen.Generator
         public static string GetHintName(INamedTypeSymbol symbol, string suffix)
         {
             var value = GetCodeTypeName(symbol).Replace("global::", string.Empty);
-            var sanitized = new string(value.Select(character =>
+            return GetStableIdentifier(value) + "." + suffix + ".g.cs";
+        }
+
+        /// <summary>
+        /// 生成带稳定哈希的 C# 标识符，避免字符替换造成名称碰撞。
+        /// </summary>
+        public static string GetStableIdentifier(string value)
+        {
+            var sanitized = new string((value ?? string.Empty).Select(character =>
                 char.IsLetterOrDigit(character) || character == '_' ? character : '_').ToArray());
-            return sanitized + "." + suffix + ".g.cs";
+            if (sanitized.Length > 120) sanitized = sanitized.Substring(0, 120);
+
+            unchecked
+            {
+                uint hash = 2166136261;
+                foreach (var character in value ?? string.Empty)
+                {
+                    hash ^= character;
+                    hash *= 16777619;
+                }
+                return sanitized + "_" + hash.ToString("x8");
+            }
         }
 
         /// <summary>

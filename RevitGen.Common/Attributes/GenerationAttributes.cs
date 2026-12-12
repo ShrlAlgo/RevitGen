@@ -37,7 +37,7 @@ namespace RevitGen.Attributes
 
         public string Name { get; }
         public string Guid { get; }
-        public int Priority { get; set; } = 100;
+        public int Priority { get; set; } = 9;
     }
 
     /// <summary>

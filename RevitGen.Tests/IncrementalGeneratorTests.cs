@@ -143,6 +143,53 @@ public partial class WallUpdater
         }
 
         [Fact]
+        public void UpdaterDefaultPriority_UsesValidRevitPriority()
+        {
+            var result = RunGenerator(@"
+using RevitGen.Attributes;
+[RevitUpdater(""墙更新"", ""5A8B279B-84A3-41E7-A758-4E35A7E3D77F"")]
+public partial class WallUpdater
+{
+    [UpdaterHandler]
+    private void Run() { }
+}");
+            var generated = GetFiles(result).Single(item => item.Key.EndsWith(".Updater.g.cs")).Value;
+
+            Assert.Contains("(global::Autodesk.Revit.DB.ChangePriority)9", generated);
+        }
+
+        [Fact]
+        public void UpdaterInvalidPriority_ReportsConfigurationDiagnostic()
+        {
+            var result = RunGenerator(@"
+using RevitGen.Attributes;
+[RevitUpdater(""墙更新"", ""5A8B279B-84A3-41E7-A758-4E35A7E3D77F"", Priority = 100)]
+public partial class WallUpdater
+{
+    [UpdaterHandler]
+    private void Run() { }
+}");
+
+            Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Id == "REVITGEN104");
+        }
+
+        [Fact]
+        public void StartupFailure_GeneratesUpdaterCleanup()
+        {
+            var result = RunGenerator(@"
+using RevitGen.Attributes;
+[RevitUpdater(""墙更新"", ""5A8B279B-84A3-41E7-A758-4E35A7E3D77F"")]
+public partial class WallUpdater
+{
+    [UpdaterHandler]
+    private void Run() { }
+}");
+            var generated = GetFiles(result)["RevitGenApplication.g.cs"];
+
+            Assert.Contains("try { global::WallUpdater.__RevitGenUnregister(); } catch { }", generated);
+        }
+
+        [Fact]
         public void Schema_GeneratesEntityConversions()
         {
             var result = RunGenerator(@"
@@ -211,6 +258,81 @@ public partial class ArraySchemaData
 
             Assert.Contains("AddArrayField", generated);
             Assert.Contains("IList<int>", generated);
+            Assert.Contains("ContainerType.Array", generated);
+        }
+
+        [Fact]
+        public void DockablePane_UsesNamedDockPosition()
+        {
+            var result = RunGenerator(@"
+using RevitGen.Attributes;
+namespace System.Windows
+{
+    public class FrameworkElement { }
+}
+[RevitDockablePane(""98F2EB3A-31C6-40C1-A789-916778B24A2B"", ""工具窗格"", InitialPosition = DockablePanePosition.Top)]
+public partial class ToolPane : System.Windows.FrameworkElement
+{
+}");
+            var generated = GetFiles(result).Single(item => item.Key.EndsWith(".DockablePane.g.cs")).Value;
+
+            Assert.Contains("DockPosition.Top", generated);
+            Assert.DoesNotContain("(global::Autodesk.Revit.UI.DockPosition)", generated);
+        }
+
+        [Fact]
+        public void SameGroupAcrossTabs_UsesDifferentGeneratedVariables()
+        {
+            var result = RunGenerator(@"
+using RevitGen.Attributes;
+[RevitCommand(""命令一"", TabName = ""页签一"", PanelName = ""工具"", GroupName = ""常用"", GroupType = RibbonGroupType.Pulldown)]
+public partial class CommandOne
+{
+    [CommandHandler]
+    private void Run() { }
+}
+[RevitCommand(""命令二"", TabName = ""页签二"", PanelName = ""工具"", GroupName = ""常用"", GroupType = RibbonGroupType.Pulldown)]
+public partial class CommandTwo
+{
+    [CommandHandler]
+    private void Run() { }
+}");
+            var generated = GetFiles(result)["RevitGenApplication.g.cs"];
+            var matches = System.Text.RegularExpressions.Regex.Matches(generated, @"var groupData_([A-Za-z0-9_]+)");
+
+            Assert.Equal(2, matches.Count);
+            Assert.NotEqual(matches[0].Groups[1].Value, matches[1].Groups[1].Value);
+        }
+
+        [Fact]
+        public void SanitizedTypeNameCollision_ProducesDistinctHintNames()
+        {
+            var result = RunGenerator(@"
+using RevitGen.Attributes;
+namespace A
+{
+    [RevitCommand(""命令一"")]
+    public partial class B_C
+    {
+        [CommandHandler]
+        private void Run() { }
+    }
+}
+namespace A_B
+{
+    [RevitCommand(""命令二"")]
+    public partial class C
+    {
+        [CommandHandler]
+        private void Run() { }
+    }
+}");
+            var commandFiles = GetFiles(result).Keys
+                .Where(key => key.EndsWith(".Command.g.cs", StringComparison.Ordinal))
+                .ToList();
+
+            Assert.Equal(2, commandFiles.Count);
+            Assert.Equal(2, commandFiles.Distinct(StringComparer.Ordinal).Count());
         }
 
         [Fact]

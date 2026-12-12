@@ -151,6 +151,16 @@ namespace RevitGen.Generator
             source.AppendLine("            }");
             source.AppendLine("            catch");
             source.AppendLine("            {");
+            foreach (var container in eventContainers.Reverse())
+            {
+                source.Append("                try { ").Append(SymbolUtilities.GetCodeTypeName(container))
+                    .AppendLine(".__RevitGenUnregister(application); } catch { }");
+            }
+            foreach (var updater in updaters.Reverse())
+            {
+                source.Append("                try { ").Append(SymbolUtilities.GetCodeTypeName(updater))
+                    .AppendLine(".__RevitGenUnregister(); } catch { }");
+            }
             source.AppendLine("                return global::Autodesk.Revit.UI.Result.Failed;");
             source.AppendLine("            }");
             source.AppendLine("        }");
@@ -259,7 +269,8 @@ namespace RevitGen.Generator
                 return;
             }
 
-            var stableGroupName = Sanitize(commands[0].GroupName + "_" + commands[0].PanelName);
+            var stableGroupName = SymbolUtilities.GetStableIdentifier(
+                commands[0].TabName + "\u001f" + commands[0].PanelName + "\u001f" + commands[0].GroupName);
             var dataType = groupType == 2 ? "SplitButtonData" : "PulldownButtonData";
             var resultType = groupType == 2 ? "SplitButton" : "PulldownButton";
             source.Append("                var groupData_").Append(stableGroupName).Append(" = new global::Autodesk.Revit.UI.")
@@ -321,7 +332,7 @@ namespace RevitGen.Generator
                 GroupName = GetNamed(attribute, "GroupName", string.Empty),
                 GroupType = GetNamed(attribute, "GroupType", 0),
                 RuntimeTypeName = SymbolUtilities.GetRuntimeTypeName(symbol),
-                StableName = Sanitize(symbol.ToDisplayString()),
+                StableName = SymbolUtilities.GetStableIdentifier(symbol.ToDisplayString()),
                 HasAvailability = symbol.GetMembers().OfType<IMethodSymbol>()
                     .Any(method => SymbolUtilities.HasAttribute(method, AvailabilityAttribute))
             };
